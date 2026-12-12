@@ -1064,41 +1064,27 @@ func (m *evictionCallbackMock[K, V]) HasEventuallyBeenCalledWith(t *testing.T, k
 	backoff := 20 * time.Millisecond
 	backoffCoefficient := 2
 	var lastIndex int
-	for i := 0; i < 5; i++ {
+	for i := 0; i <= 5; i++ {
 		m.mu.Lock()
-		for i := lastIndex; i < len(m.calls); i++ {
-			if m.calls[i].key == key && m.calls[i].val == val && m.calls[i].reason == reason {
+		for j := lastIndex; j < len(m.calls); j++ {
+			if m.calls[j].key == key && m.calls[j].val == val && m.calls[j].reason == reason {
 				m.mu.Unlock()
 				return
 			}
 		}
 		lastIndex = len(m.calls)
 		m.mu.Unlock()
-		time.Sleep(backoff)
-		backoff *= time.Duration(backoffCoefficient)
+		if i < 5 {
+			time.Sleep(backoff)
+			backoff *= time.Duration(backoffCoefficient)
+		}
 	}
 	t.Fatalf("want EvictionCallback called with key=%v, val=%v, reason=%s", key, val, reason)
 }
 
-func (m *evictionCallbackMock[K, V]) HasNotBeenCalledWith(t *testing.T, key K, val V, reason EvictionReason) {
-	t.Helper()
-	m.mu.Lock()
-	calls := make([]evictionCallbackCall[K, V], 0, len(m.calls))
-	for _, c := range m.calls {
-		if c.key == key {
-			calls = append(calls, c)
-		}
-	}
-	m.mu.Unlock()
-	for _, c := range calls {
-		if c.val == val && c.reason == reason {
-			t.Fatalf("want EvictionCallback not called with key=%v, val=%v, reason=%s", key, val, reason)
-		}
-	}
-}
-
 func (m *evictionCallbackMock[K, V]) HasNotBeenCalled(t *testing.T) {
 	t.Helper()
+	time.Sleep(50 * time.Millisecond)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.calls) != 0 {
@@ -1111,15 +1097,17 @@ func (m *evictionCallbackMock[K, V]) HasEventuallyBeenCalledTimes(t *testing.T, 
 	backoff := 20 * time.Millisecond
 	backoffCoefficient := 2
 	var got int
-	for i := 0; i < 5; i++ {
+	for i := 0; i <= 5; i++ {
 		m.mu.Lock()
 		got = len(m.calls)
 		m.mu.Unlock()
 		if got == times {
 			return
 		}
-		time.Sleep(backoff)
-		backoff *= time.Duration(backoffCoefficient)
+		if i < 5 {
+			time.Sleep(backoff)
+			backoff *= time.Duration(backoffCoefficient)
+		}
 	}
 	t.Fatalf("want EvictionCallback called %d times, got %d", times, got)
 }
@@ -1280,8 +1268,7 @@ func TestImcache_Peek_EvictionCallback(t *testing.T) {
 			if _, ok := c.Peek("foo"); ok {
 				t.Fatal("got imcache.Peek(_) = _, true, want _, false")
 			}
-			evictioncMock.HasNotBeenCalledWith(t, "foo", "foo", EvictionReasonExpired)
-			evictioncMock.HasEventuallyBeenCalledTimes(t, 0)
+			evictioncMock.HasNotBeenCalled(t)
 		})
 	}
 }
@@ -1299,9 +1286,7 @@ func TestImcache_PeekMultiple_EvictionCallback(t *testing.T) {
 			if got := c.PeekMultiple("foo"); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got imcache.PeekMultiple(_) = %v, want %v", got, want)
 			}
-			evictioncMock.HasNotBeenCalledWith(t, "foo", "foo", EvictionReasonExpired)
-			evictioncMock.HasNotBeenCalledWith(t, "bar", "bar", EvictionReasonExpired)
-			evictioncMock.HasEventuallyBeenCalledTimes(t, 0)
+			evictioncMock.HasNotBeenCalled(t)
 		})
 	}
 }
@@ -1320,9 +1305,7 @@ func TestImcache_PeekAll_EvictionCallback(t *testing.T) {
 			if got := c.PeekAll(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got imcache.PeekAll() = %v, want %v", got, want)
 			}
-			evictioncMock.HasNotBeenCalledWith(t, "foo", "foo", EvictionReasonExpired)
-			evictioncMock.HasNotBeenCalledWith(t, "bar", "bar", EvictionReasonExpired)
-			evictioncMock.HasEventuallyBeenCalledTimes(t, 0)
+			evictioncMock.HasNotBeenCalled(t)
 		})
 	}
 }
